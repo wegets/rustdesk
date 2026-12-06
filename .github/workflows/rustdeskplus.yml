@@ -6,6 +6,7 @@ name: Build RustDeskPlus (Windows x64)
 on:
   push:
     branches: [rustdeskplus]
+    paths: [".github/workflows/rustdeskplus.yml"]
   workflow_dispatch:
 
 env:

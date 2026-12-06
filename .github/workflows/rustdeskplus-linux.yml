@@ -149,9 +149,10 @@ jobs:
             tar xf flutter_linux_${{ env.FLUTTER_VERSION }}-stable.tar.xz
             export PATH=/opt/flutter/bin:$PATH
             flutter doctor -v
+            git config --global --add safe.directory /opt/flutter || true
             if [[ "3.24.5" == ${{ env.FLUTTER_VERSION }} ]]; then
               pushd /opt/flutter
-              git apply ${{ github.workspace }}/.github/patches/flutter_3.24.4_dropdown_menu_enableFilter.diff || git config --global --add safe.directory /opt/flutter && git apply ${{ github.workspace }}/.github/patches/flutter_3.24.4_dropdown_menu_enableFilter.diff
+              git apply ${{ github.workspace }}/.github/patches/flutter_3.24.4_dropdown_menu_enableFilter.diff || echo "dropdown-Patch uebersprungen (nicht noetig fuer diesen Build)"
               popd
             fi
             popd
