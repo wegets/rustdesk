@@ -1,0 +1,88 @@
+name: Build RustDeskPlus (Web, Lila)
+
+# RustDesk-Web-Client mit eigenem Server/Key und Lila-Theme (Branch rustdeskplus).
+# Rezept aus dem upstream build-rustdesk-web (flutter-build.yml), Theme steckt schon im Quellcode.
+
+on:
+  push:
+    branches: [rustdeskplus]
+    paths: [".github/workflows/rustdeskplus-web.yml"]
+  workflow_dispatch:
+
+env:
+  FLUTTER_VERSION: "3.24.5"
+  VERSION: "1.5.3"
+  RELEASE_NAME: web-deltacore
+  RDP_SERVER: "rustdesk.deltacore.systems"
+  RDP_KEY: "evuYpco9dQe8vKe+zBvjtJqKPBnI5e4cLMKvdrZOcA4="
+
+jobs:
+  build-web:
+    runs-on: ubuntu-22.04
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout source code
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with:
+          submodules: recursive
+
+      - name: Bake in own server and key
+        shell: bash
+        run: |
+          f=libs/hbb_common/src/config.rs
+          sed -i -E "s|^pub const RENDEZVOUS_SERVERS: &\[&str\] = &\[[^]]*\];|pub const RENDEZVOUS_SERVERS: \&[\&str] = \&[\"${RDP_SERVER}\"];|" "$f"
+          sed -i -E "s|^pub const RS_PUB_KEY: &str = \"[^\"]*\";|pub const RS_PUB_KEY: \&str = \"${RDP_KEY}\";|" "$f"
+          grep -n -E '^pub const (RENDEZVOUS_SERVERS|RS_PUB_KEY)' "$f"
+
+      - name: Prepare env
+        run: |
+          sudo apt-get update -y
+          sudo apt-get install -y wget npm
+
+      - name: Install flutter
+        uses: subosito/flutter-action@2783a3f08e1baf891508463f8c6653c258246225 # v2.12.0
+        with:
+          channel: "stable"
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+
+      - name: Patch flutter
+        shell: bash
+        run: |
+          cd $(dirname $(dirname $(which flutter)))
+          if [[ "3.24.5" == ${{ env.FLUTTER_VERSION }} ]]; then
+            git apply ${{ github.workspace }}/.github/patches/flutter_3.24.4_dropdown_menu_enableFilter.diff
+          fi
+
+      # https://rustdesk.com/docs/en/dev/build/web/
+      - name: Build web
+        shell: bash
+        run: |
+          pushd flutter/web/js
+          npm install yarn -g
+          npm install typescript -g
+          npm install protoc -g
+          npm install ts-proto
+          npm install vite@2.8
+          yarn install && yarn build
+          popd
+
+          pushd flutter/web
+          wget https://github.com/rustdesk/doc.rustdesk.com/releases/download/console/web_deps.tar.gz
+          tar xzf web_deps.tar.gz
+          popd
+
+          pushd flutter
+          flutter build web --release
+          cd build
+          dir_name="rustdesk-${{ env.VERSION }}-${{ env.RELEASE_NAME }}"
+          mv web "${dir_name}" && tar czf "${dir_name}".tar.gz "${dir_name}"
+          sha256sum "${dir_name}".tar.gz
+          popd
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@65c4c4a1ddee5b72f698fdd19549f0f0fb45cf08 # v4
+        with:
+          name: rustdesk-web-deltacore
+          path: flutter/build/rustdesk-${{ env.VERSION }}-${{ env.RELEASE_NAME }}.tar.gz
+          retention-days: 30
